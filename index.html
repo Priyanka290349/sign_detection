@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Handspeak – sign language detector</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #17132b;
+    --panel: #221c3e;
+    --panel-2: #2d2552;
+    --line: #3d3468;
+    --text: #f4f0ff;
+    --muted: #a79fcb;
+    --sun: #ffc24b;
+    --mint: #5eead4;
+    --rose: #ff7b9c;
+    --display: "Bricolage Grotesque", "Segoe UI", sans-serif;
+    --body: "DM Sans", "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    font-family: var(--body);
+    background: radial-gradient(1200px 600px at 85% -10%, #3a2a78 0%, transparent 60%), var(--ink);
+    color: var(--text);
+    min-height: 100vh;
+    line-height: 1.5;
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 28px 20px 60px; }
+
+  header { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .brand { font-family: var(--display); font-weight: 800; font-size: 1.5rem; letter-spacing: -0.02em; display: flex; align-items: center; gap: 10px; }
+  .brand .logo { width: 34px; height: 34px; border-radius: 10px; background: var(--sun); display: grid; place-items: center; font-size: 1.2rem; }
+  .status { font-size: .9rem; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+  .dot.live { background: var(--mint); box-shadow: 0 0 0 4px rgba(94,234,212,.2); }
+
+  .hero { margin: 44px 0 30px; max-width: 640px; }
+  h1 { font-family: var(--display); font-weight: 800; font-size: clamp(2.2rem, 5.5vw, 3.8rem); line-height: 1.02; letter-spacing: -0.03em; }
+  .hero p { margin-top: 14px; color: var(--muted); font-size: 1.05rem; max-width: 52ch; }
+
+  .grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 22px; align-items: start; }
+  @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 22px; overflow: hidden; }
+
+  .tabs { display: flex; gap: 6px; padding: 12px; border-bottom: 1px solid var(--line); background: var(--panel-2); }
+  .tab { flex: 1; border: 0; background: transparent; color: var(--muted); font: 500 .95rem var(--body); padding: 10px 14px; border-radius: 12px; cursor: pointer; transition: background .15s, color .15s; }
+  .tab:hover { color: var(--text); }
+  .tab[aria-selected="true"] { background: var(--ink); color: var(--text); }
+  :focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; }
+
+  .stage { position: relative; background: #0f0c1f; aspect-ratio: 4 / 3; display: grid; place-items: center; }
+  canvas { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .placeholder { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: 14px; padding: 24px; }
+  .placeholder.hidden { display: none; }
+  .placeholder .big { font-size: 3.4rem; }
+  .placeholder p { color: var(--muted); max-width: 34ch; margin: 0 auto; }
+  .stage.drag { outline: 3px dashed var(--sun); outline-offset: -12px; }
+
+  .controls { display: flex; gap: 10px; padding: 14px; flex-wrap: wrap; }
+  .btn { border: 0; cursor: pointer; font: 700 .95rem var(--body); padding: 12px 20px; border-radius: 12px; background: var(--sun); color: #2b1d00; transition: transform .12s, filter .12s; }
+  .btn:hover:not(:disabled) { filter: brightness(1.08); }
+  .btn:active:not(:disabled) { transform: translateY(1px); }
+  .btn:disabled { opacity: 0.55; cursor: wait; }
+  .btn.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); }
+  .btn.ghost:hover:not(:disabled) { background: var(--panel-2); }
+  .btn[hidden] { display: none; }
+  .msg { color: var(--rose); padding: 0 16px 14px; font-size: .92rem; min-height: 1.2em; }
+
+  .result { padding: 26px; }
+  .result small { color: var(--muted); font-size: .9rem; }
+  .word { font-family: var(--display); font-weight: 800; font-size: clamp(3rem, 8vw, 5.2rem); line-height: 1; letter-spacing: -0.04em; margin: 8px 0 18px; min-height: 1.05em; word-break: break-word; transition: color .2s; }
+  .word.idle { color: var(--line); }
+  .word.unsure { color: var(--sun); }
+  .word.sure { color: var(--mint); }
+  .meter { height: 10px; background: var(--ink); border-radius: 99px; overflow: hidden; }
+  .meter > i { display: block; height: 100%; width: 0; background: var(--mint); border-radius: 99px; transition: width .25s, background .25s; }
+  .meter.unsure > i { background: var(--sun); }
+  .conf { margin-top: 8px; font-size: .9rem; color: var(--muted); }
+
+  .alts { list-style: none; padding: 0; margin: 22px 0 0; display: grid; gap: 10px; }
+  .alts li { display: grid; grid-template-columns: 90px 1fr 44px; align-items: center; gap: 12px; font-size: .95rem; }
+  .alts .bar { height: 6px; background: var(--ink); border-radius: 99px; overflow: hidden; }
+  .alts .bar i { display: block; height: 100%; background: var(--muted); width: 0; transition: width .25s; }
+  .alts .pct { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  section.signs { margin-top: 36px; }
+  section.signs h2 { font-family: var(--display); font-size: 1.5rem; letter-spacing: -0.02em; margin-bottom: 4px; }
+  section.signs > p { color: var(--muted); margin-bottom: 16px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 10px; }
+  .chip { padding: 9px 16px; border-radius: 99px; background: var(--panel); border: 1px solid var(--line); font-weight: 500; transition: background .15s, color .15s, border-color .15s; }
+  .chip.on { background: var(--sun); color: #2b1d00; border-color: var(--sun); }
+
+  footer { margin-top: 48px; color: var(--muted); font-size: .85rem; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="brand"><span class="logo" aria-hidden="true">✋</span> Handspeak</div>
+    <div class="status"><span class="dot" id="dot"></span><span id="statusText">Loading model…</span></div>
+  </header>
+
+  <div class="hero">
+    <h1>Show a sign. Read the word.</h1>
+    <p>Hold a hand sign up to your webcam, or upload a photo. Handspeak finds your hand, reads its shape, and tells you which of its signs it is.</p>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <div class="tabs" role="tablist">
+        <button class="tab" role="tab" id="tabCam" aria-selected="true">Webcam</button>
+        <button class="tab" role="tab" id="tabUp" aria-selected="false">Upload a photo</button>
+      </div>
+
+      <div class="stage" id="stage">
+        <canvas id="view" width="640" height="480"></canvas>
+        <div class="placeholder" id="placeholder">
+          <div class="big" aria-hidden="true">🖐️</div>
+          <p id="placeholderText">Press Start camera and hold one hand in front of it.</p>
+        </div>
+      </div>
+
+      <div class="controls">
+        <button class="btn" id="startBtn" disabled>Start camera</button>
+        <button class="btn ghost" id="stopBtn" hidden>Stop camera</button>
+        <button class="btn" id="pickBtn" hidden disabled>Choose a photo</button>
+        <input type="file" id="file" accept="image/*" hidden>
+      </div>
+      <div class="msg" id="msg" role="alert"></div>
+    </div>
+
+    <div class="card result" aria-live="polite">
+      <small>Detected sign</small>
+      <div class="word idle" id="word">—</div>
+      <div class="meter" id="meter"><i id="meterFill"></i></div>
+      <div class="conf" id="conf">Waiting for a hand…</div>
+      <ul class="alts" id="alts"></ul>
+    </div>
+  </div>
+
+  <section class="signs">
+    <h2>Signs it knows</h2>
+    <p>The sign you make lights up here.</p>
+    <div class="chips" id="chips"></div>
+  </section>
+
+  <footer>Runs 100% in your browser. Photos and camera frames never leave your device.</footer>
+</div>
+
+<script type="module">
+import { FilesetResolver, HandLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3/vision_bundle.mjs";
+
+let CONNECTIONS = [];
+let MODEL = null;
+let handLandmarker = null;
+
+const $ = id => document.getElementById(id);
+const canvas = $('view'), ctx = canvas.getContext('2d');
+const grab = document.createElement('canvas'), gctx = grab.getContext('2d');
+
+let mode = 'cam';
+let running = false;
+let video = null, stream = null;
+let landmarks = null, uploadImg = null;
+let busy = false, timer = null;
+let recent = [];
+const SMOOTH = 6, NEEDED = 3;
+
+function extractFeatures(lms) {
+  const w0 = lms[0];
+  const pts = lms.map(lm => [lm.x - w0.x, lm.y - w0.y, lm.z - w0.z]);
+  let maxAbs = 0;
+  for (const p of pts) {
+    for (let k = 0; k < 3; k++) {
+      const a = Math.abs(p[k]);
+      if (a > maxAbs) maxAbs = a;
+    }
+  }
+  const scale = maxAbs || 1.0;
+  const out = new Float64Array(63);
+  for (let i = 0; i < 21; i++) {
+    out[i * 3] = pts[i][0] / scale;
+    out[i * 3 + 1] = pts[i][1] / scale;
+    out[i * 3 + 2] = pts[i][2] / scale;
+  }
+  return out;
+}
+
+function predictMLP(feats) {
+  let a = feats;
+  const nLayers = MODEL.coefs.length;
+  for (let l = 0; l < nLayers; l++) {
+    const W = MODEL.coefs[l];
+    const b = MODEL.intercepts[l];
+    const outLen = b.length;
+    const next = new Float64Array(outLen);
+    for (let j = 0; j < outLen; j++) {
+      let s = b[j];
+      for (let i = 0; i < a.length; i++) s += a[i] * W[i][j];
+      next[j] = l < nLayers - 1 ? (s > 0 ? s : 0) : s;
+    }
+    a = next;
+  }
+  let maxLogit = -Infinity;
+  for (let j = 0; j < a.length; j++) if (a[j] > maxLogit) maxLogit = a[j];
+  const probs = new Float64Array(a.length);
+  let sum = 0;
+  for (let j = 0; j < a.length; j++) {
+    const e = Math.exp(a[j] - maxLogit);
+    probs[j] = e;
+    sum += e;
+  }
+  for (let j = 0; j < a.length; j++) probs[j] /= sum;
+  return probs;
+}
+
+function predictFromCanvas(sourceCanvas) {
+  const result = handLandmarker.detect(sourceCanvas);
+  if (!result.landmarks || !result.landmarks.length) return { found: false };
+  const lms = result.landmarks[0];
+  const feats = extractFeatures(lms);
+  const probs = predictMLP(feats);
+  const order = Array.from(probs.keys()).sort((i, j) => probs[j] - probs[i]).slice(0, 3);
+  return {
+    found: true,
+    word: MODEL.classes[order[0]],
+    confidence: probs[order[0]],
+    confident: probs[order[0]] >= MODEL.conf_threshold,
+    top: order.map(i => ({ word: MODEL.classes[i], p: probs[i] })),
+    landmarks: lms.map(lm => [lm.x, lm.y]),
+  };
+}
+
+/* ---------- tabs ---------- */
+function setMode(m) {
+  mode = m;
+  $('tabCam').setAttribute('aria-selected', m === 'cam');
+  $('tabUp').setAttribute('aria-selected', m === 'img');
+  $('startBtn').hidden = m !== 'cam' || running;
+  $('stopBtn').hidden = m !== 'cam' || !running;
+  $('pickBtn').hidden = m !== 'img';
+  $('msg').textContent = '';
+  landmarks = null;
+  resetResult();
+  if (m === 'img') {
+    stopCamera();
+    $('placeholderText').textContent = 'Choose a photo, or drop one here.';
+    showPlaceholder(!uploadImg);
+    if (uploadImg) drawUpload();
+  } else {
+    $('placeholderText').textContent = 'Press Start camera and hold one hand in front of it.';
+    showPlaceholder(!running);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+  }
+}
+$('tabCam').onclick = () => setMode('cam');
+$('tabUp').onclick = () => setMode('img');
+
+function showPlaceholder(on) { $('placeholder').classList.toggle('hidden', !on); }
+
+/* ---------- camera ---------- */
+$('startBtn').onclick = async () => {
+  if (!handLandmarker || !MODEL) return;
+  $('msg').textContent = '';
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: false });
+  } catch (e) {
+    $('msg').textContent = 'Could not open the camera. Allow camera access in your browser and try again.';
+    return;
+  }
+  video = document.createElement('video');
+  video.playsInline = true; video.muted = true;
+  video.srcObject = stream;
+  await video.play();
+  canvas.width = grab.width = video.videoWidth || 640;
+  canvas.height = grab.height = video.videoHeight || 480;
+  running = true;
+  showPlaceholder(false);
+  $('startBtn').hidden = true; $('stopBtn').hidden = false;
+  $('dot').classList.add('live'); $('statusText').textContent = 'Camera live';
+  timer = setInterval(sendFrame, 120);
+  requestAnimationFrame(draw);
+};
+$('stopBtn').onclick = () => { stopCamera(); setMode('cam'); };
+
+function stopCamera() {
+  running = false;
+  clearInterval(timer);
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null; video = null; recent = [];
+  $('startBtn').hidden = mode !== 'cam'; $('stopBtn').hidden = true;
+  $('dot').classList.remove('live');
+  $('statusText').textContent = handLandmarker ? 'Camera off' : 'Loading model…';
+}
+
+function drawMirrored(c) {
+  c.save(); c.translate(c.canvas.width, 0); c.scale(-1, 1);
+  c.drawImage(video, 0, 0, c.canvas.width, c.canvas.height);
+  c.restore();
+}
+
+function draw() {
+  if (mode === 'cam' && running && video) {
+    drawMirrored(ctx);
+    drawHand();
+  }
+  if (running) requestAnimationFrame(draw);
+}
+
+function drawHand() {
+  if (!landmarks) return;
+  const W = canvas.width, H = canvas.height;
+  const P = landmarks.map(([x, y]) => [x * W, y * H]);
+  ctx.lineWidth = Math.max(2, W / 320);
+  ctx.strokeStyle = 'rgba(255,194,75,.95)';
+  ctx.beginPath();
+  CONNECTIONS.forEach(([a, b]) => { ctx.moveTo(...P[a]); ctx.lineTo(...P[b]); });
+  ctx.stroke();
+  ctx.fillStyle = '#5eead4';
+  P.forEach(([x, y]) => { ctx.beginPath(); ctx.arc(x, y, Math.max(3, W / 160), 0, 7); ctx.fill(); });
+}
+
+function sendFrame() {
+  if (busy || !running || !video || video.readyState < 2 || !handLandmarker) return;
+  busy = true;
+  try {
+    drawMirrored(gctx);
+    handle(predictFromCanvas(grab), true);
+  } catch (e) {
+    $('msg').textContent = 'Detection error: ' + e.message;
+  }
+  busy = false;
+}
+
+/* ---------- upload ---------- */
+$('pickBtn').onclick = () => $('file').click();
+$('file').onchange = e => { if (e.target.files[0]) loadFile(e.target.files[0]); e.target.value = ''; };
+
+const stage = $('stage');
+['dragenter', 'dragover'].forEach(ev => stage.addEventListener(ev, e => { if (mode === 'img') { e.preventDefault(); stage.classList.add('drag'); } }));
+['dragleave', 'drop'].forEach(ev => stage.addEventListener(ev, e => { e.preventDefault(); stage.classList.remove('drag'); }));
+stage.addEventListener('drop', e => { if (mode === 'img' && e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]); });
+
+function loadFile(file) {
+  $('msg').textContent = '';
+  if (!handLandmarker || !MODEL) { $('msg').textContent = 'Model is still loading, please wait a moment.'; return; }
+  if (!file.type.startsWith('image/')) { $('msg').textContent = 'Please choose an image file.'; return; }
+  const img = new Image();
+  const url = URL.createObjectURL(file);
+  img.onload = () => {
+    URL.revokeObjectURL(url);
+    uploadImg = img; landmarks = null;
+    showPlaceholder(false);
+    drawUpload();
+    grab.width = canvas.width;
+    grab.height = canvas.height;
+    gctx.drawImage(uploadImg, 0, 0, grab.width, grab.height);
+    handle(predictFromCanvas(grab), false);
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); $('msg').textContent = 'That file could not be read as an image.'; };
+  img.src = url;
+}
+
+function drawUpload() {
+  const s = Math.min(640 / uploadImg.width, 480 / uploadImg.height, 1);
+  canvas.width = Math.round(uploadImg.width * s);
+  canvas.height = Math.round(uploadImg.height * s);
+  ctx.drawImage(uploadImg, 0, 0, canvas.width, canvas.height);
+  drawHand();
+}
+
+function handle(res, smooth) {
+  landmarks = res.found ? res.landmarks : null;
+  if (mode === 'img') drawUpload();
+
+  if (!res.found) {
+    recent = [];
+    setResult(null, 0, [], mode === 'img' ? 'No hand found. Try a clearer photo of one hand.' : 'No hand in view');
+    return;
+  }
+
+  let word = res.word, shownConf = res.confidence, sure = res.confident;
+  if (smooth) {
+    recent.push(res.confident ? res.word : null);
+    if (recent.length > SMOOTH) recent.shift();
+    const votes = {};
+    recent.forEach(w => { if (w) votes[w] = (votes[w] || 0) + 1; });
+    const best = Object.entries(votes).sort((a, b) => b[1] - a[1])[0];
+    if (best && best[1] >= NEEDED) { word = best[0]; sure = true; }
+    else { word = null; }
+  }
+  setResult(word, shownConf, res.top, null, sure);
+}
+
+function setResult(word, conf, top, note, sure) {
+  const w = $('word');
+  w.textContent = word || '—';
+  w.className = 'word ' + (!word ? 'idle' : sure ? 'sure' : 'unsure');
+  $('meterFill').style.width = (conf * 100).toFixed(0) + '%';
+  $('meter').classList.toggle('unsure', !sure);
+  $('conf').textContent = note || (word ? `${(conf * 100).toFixed(0)}% sure` : 'Hold the sign steady…');
+  $('alts').innerHTML = top.map(t =>
+    `<li><span>${t.word}</span><span class="bar"><i style="width:${(t.p * 100).toFixed(0)}%"></i></span><span class="pct">${(t.p * 100).toFixed(0)}%</span></li>`
+  ).join('');
+  document.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', !!word && c.dataset.w === word));
+}
+
+function resetResult() { setResult(null, 0, [], 'Waiting for a hand…'); }
+resetResult();
+
+async function init() {
+  try {
+    const r = await fetch('./sign_model_web.json');
+    if (!r.ok) throw new Error('Could not load sign_model_web.json');
+    MODEL = await r.json();
+    CONNECTIONS = MODEL.connections;
+    const chips = $('chips');
+    MODEL.words.forEach(w => {
+      const s = document.createElement('span');
+      s.className = 'chip'; s.dataset.w = w; s.textContent = w;
+      chips.appendChild(s);
+    });
+
+    const vision = await FilesetResolver.forVisionTasks(
+      "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3/wasm"
+    );
+    try {
+      handLandmarker = await HandLandmarker.createFromOptions(vision, {
+        baseOptions: { modelAssetPath: "./hand_landmarker.task", delegate: "GPU" },
+        runningMode: "IMAGE",
+        numHands: 1,
+        minHandDetectionConfidence: 0.5,
+      });
+    } catch {
+      handLandmarker = await HandLandmarker.createFromOptions(vision, {
+        baseOptions: { modelAssetPath: "./hand_landmarker.task", delegate: "CPU" },
+        runningMode: "IMAGE",
+        numHands: 1,
+        minHandDetectionConfidence: 0.5,
+      });
+    }
+
+    $('startBtn').disabled = false;
+    $('pickBtn').disabled = false;
+    $('statusText').textContent = 'Camera off';
+  } catch (e) {
+    $('statusText').textContent = 'Failed to load';
+    $('msg').textContent = 'Could not load the browser model. Make sure the site is served over HTTPS or localhost.';
+    console.error(e);
+  }
+}
+
+init();
+</script>
+</body>
+</html>

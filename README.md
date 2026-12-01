@@ -1,7 +1,7 @@
 ---
 title: Sign Language Detector
-sdk: gradio
-app_file: gradio_app.py
+sdk: static
+app_file: index.html
 ---
 
 # sign_detection

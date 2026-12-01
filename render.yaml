@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: sign-detection
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
