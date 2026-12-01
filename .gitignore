@@ -1,0 +1,5 @@
+signenv/
+__pycache__/
+images/
+sign_data.csv
+*.png
